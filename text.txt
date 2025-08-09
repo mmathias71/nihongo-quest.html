@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Nihongo Quest — Prototype</title>
+<style>
+  :root{
+    --bg:#f6fbff; --card:#fff; --accent:#2b6cb0; --muted:#556;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  body{ margin:0; background:linear-gradient(180deg,#e8f2ff, #f6fbff); color:#123; }
+  header{ padding:18px 20px; display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.7); box-shadow:0 2px 8px rgba(0,0,0,0.06);}
+  h1{ margin:0; font-size:18px; display:flex; gap:10px; align-items:center;}
+  .badge{ background:var(--accent); color:#fff; padding:6px 10px; border-radius:12px; font-size:13px; }
+  main{ padding:18px; display:grid; grid-template-columns: 1fr 360px; gap:18px; max-width:1100px; margin:18px auto; }
+  .scene{ background:var(--card); border-radius:12px; padding:14px; box-shadow:0 6px 20px rgba(15,30,60,0.06); min-height:540px; position:relative; overflow:hidden;}
+  .side{ background:var(--card); border-radius:12px; padding:14px; box-shadow:0 6px 20px rgba(15,30,60,0.06); min-height:540px; }
+  .objects{ display:flex; gap:12px; flex-wrap:wrap; }
+  .obj{ width:140px; height:120px; border-radius:10px; background:linear-gradient(180deg,#fff,#f4f8ff); display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:0 3px 10px rgba(10,30,80,0.04); cursor:pointer; transition:transform .12s; user-select:none; }
+  .obj:hover{ transform:translateY(-6px); }
+  .obj .emoji{ font-size:38px; }
+  .obj .label{ margin-top:8px; font-weight:600; font-size:14px; color:var(--muted); }
+  .panel{ margin-bottom:12px; }
+  button{ background:var(--accent); border:none; color:white; padding:10px 12px; border-radius:8px; cursor:pointer; font-weight:600; }
+  .small{ font-size:13px; padding:8px 10px; border-radius:8px; background:#eef6ff; color:var(--accent); border:1px solid rgba(43,108,176,0.08); }
+  .vocab-list{ max-height:320px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
+  .vocab-item{ display:flex; justify-content:space-between; gap:8px; padding:8px; border-radius:8px; background:#fbfdff; border:1px solid rgba(10,30,80,0.03); align-items:center; }
+  .jp{ font-weight:700; font-size:16px; }
+  .reading{ color:#666; font-size:13px; }
+  footer{ padding:12px 18px; text-align:center; color:#345; font-size:13px; }
+  .quiz-opts{ display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+  .opt{ padding:8px; border-radius:8px; border:1px solid rgba(10,30,80,0.06); background:#fff; cursor:pointer; }
+  .opt.correct{ background:#e6fff0; border-color:#1fa054; }
+  .opt.wrong{ background:#ffecec; border-color:#d6413a; }
+  .controls{ display:flex; gap:8px; margin-top:10px; }
+  .status{ font-size:13px; color:#334; }
+  .top-row{ display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  .small-muted{ font-size:12px; color:#667; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Nihongo Quest <span class="badge">Prototype</span></h1>
+  <div class="top-row">
+    <div class="small-muted" id="progressText">Words mastered: 0</div>
+    <button id="resetBtn" style="background:#e75151">Reset progress</button>
+  </div>
+</header>
+
+<main>
+  <section class="scene">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <div>
+        <strong>Welcome to Asahi Town</strong>
+        <div class="small-muted" style="font-size:13px">Click objects to learn words. Use Review to practice.</div>
+      </div>
+      <div>
+        <button id="speakChoice" class="small">Play sample conversation</button>
+        <button id="reviewBtn" class="small">Start Review</button>
+      </div>
+    </div>
+
+    <div class="objects" id="objectsWrap">
+      <!-- objects inserted by JS -->
+    </div>
+
+    <div style="position: absolute; right:12px; bottom:12px;">
+      <div class="small-muted">Tip: change your browser TTS voice to a Japanese voice for better audio.</div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="panel">
+      <strong>Vocabulary</strong>
+      <div class="vocab-list" id="vocabList"></div>
+    </div>
+
+    <div class="panel">
+      <strong>Conversation Quiz</strong>
+      <div class="small-muted">Reply to NPC prompts (pick best Japanese line)</div>
+      <div id="quizBox" style="margin-top:10px;">
+        <div id="quizPrompt" class="small-muted">Start the review to see a quiz.</div>
+        <div class="quiz-opts" id="quizOpts"></div>
+      </div>
+      <div class="controls" style="margin-top:8px;">
+        <button id="nextQuiz" class="small">Next</button>
+        <button id="micBtn" class="small" style="display:none">Pronunciation check</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <strong>Status</strong>
+      <div class="status" id="statusBox">Welcome! Click an object to learn a word.</div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  Built with ♥ — prototype. Want more features (kanji tracing, more lessons, mobile packaging)? I can expand it.
+</footer>
+
+<script>
+/* -------------------------
+   Minimal word bank
+   Each entry: {id, emoji, en, jp, reading, box}
+   box = Leitner box number (1 easiest where items repeat more often)
+   ------------------------- */
+const WORDS = [
+  { id:'ringo', emoji:'🍎', en:'apple', jp:'りんご', reading:'ringo', box:1 },
+  { id:'ie', emoji:'🏠', en:'house', jp:'家', reading:'いえ / うち', box:1 },
+  { id:'kuruma', emoji:'🚗', en:'car', jp:'車', reading:'くるま', box:1 },
+  { id:'eki', emoji:'🚉', en:'station', jp:'駅', reading:'えき', box:1 },
+  { id:'mizu', emoji:'💧', en:'water', jp:'水', reading:'みず', box:1 },
+  { id:'taberu', emoji:'🍣', en:'to eat', jp:'食べる', reading:'たべる', box:1 },
+  { id:'arigatou', emoji:'🙏', en:'thank you', jp:'ありがとう', reading:'arigatou', box:1 },
+  { id:'ohayou', emoji:'🌅', en:'good morning', jp:'おはよう', reading:'ohayou', box:1 },
+  { id:'kudasai', emoji:'🫶', en:'please (give me)', jp:'ください', reading:'kudasai', box:1 },
+  { id:'sumimasen', emoji:'🙇', en:'excuse me / sorry', jp:'すみません', reading:'sumimasen', box:1 }
+];
+
+const objectsWrap = document.getElementById('objectsWrap');
+const vocabListEl = document.getElementById('vocabList');
+const statusBox = document.getElementById('statusBox');
+const progressText = document.getElementById('progressText');
+const quizPrompt = document.getElementById('quizPrompt');
+const quizOpts = document.getElementById('quizOpts');
+const nextQuiz = document.getElementById('nextQuiz');
+const micBtn = document.getElementById('micBtn');
+const reviewBtn = document.getElementById('reviewBtn');
+const resetBtn = document.getElementById('resetBtn');
+const speakChoice = document.getElementById('speakChoice');
+
+let state = {
+  words: {}, // keyed by id; stores box and lastSeen (timestamp)
+  reviewQueue: [],
+  currentQuiz: null
+};
+
+function saveState(){
+  localStorage.setItem('nihongoQuestState', JSON.stringify(state));
+}
+function loadState(){
+  const s = localStorage.getItem('nihongoQuestState');
+  if(s){
+    try{ state = JSON.parse(s); }catch(e){}
+  }
+  // ensure defaults
+  WORDS.forEach(w=>{
+    if(!state.words[w.id]) state.words[w.id] = { box: w.box || 1, correctStreak:0, lastSeen:0 };
+  });
+}
+function resetState(){
+  localStorage.removeItem('nihongoQuestState');
+  state = { words:{}, reviewQueue:[], currentQuiz:null };
+  loadState();
+  renderAll();
+}
+
+/* UI creation */
+function createObjectCard(w){
+  const el = document.createElement('div');
+  el.className = 'obj';
+  el.innerHTML = `<div class="emoji">${w.emoji}</div><div class="label">${w.en}</div>`;
+  el.onclick = ()=> openWordCard(w);
+  return el;
+}
+function renderScene(){
+  objectsWrap.innerHTML = '';
+  WORDS.forEach(w=> objectsWrap.appendChild(createObjectCard(w)));
+}
+function renderVocab(){
+  vocabListEl.innerHTML = '';
+  WORDS.forEach(w=>{
+    const item = document.createElement('div');
+    item.className = 'vocab-item';
+    const left = document.createElement('div');
+    left.innerHTML = `<div class="jp">${w.jp}</div><div class="reading">${w.reading}</div>`;
+    const right = document.createElement('div');
+    const progress = state.words[w.id] ? (state.words[w.id].correctStreak || 0) : 0;
+    right.innerHTML = `<div class="small-muted">${w.emoji} ${w.en}</div><div class="small-muted">streak: ${progress} | box: ${state.words[w.id].box}</div><div style="margin-top:8px"><button class="small" onclick="playWord('${w.id}')">🔊 Play</button> <button style="margin-left:6px" onclick="openWordCardById('${w.id}')">Practice</button></div>`;
+    item.appendChild(left);
+    item.appendChild(right);
+    vocabListEl.appendChild(item);
+  });
+  updateProgress();
+}
+function updateProgress(){
+  let mastered = 0;
+  Object.keys(state.words).forEach(k=>{
+    if(state.words[k].correctStreak >= 3) mastered++;
+  });
+  progressText.textContent = `Words mastered: ${mastered}/${WORDS.length}`;
+}
+
+/* Word card modal (simple) */
+function openWordCard(word){
+  // small inline modal using prompt-like UI
+  const message = `${word.emoji} ${word.jp}\nReading: ${word.reading}\nEnglish: ${word.en}\n\nOptions:\n1 Play audio\n2 Practice quiz (2 choices)\n(Press Cancel to close)`;
+  const choice = prompt(message + '\n\nType 1 or 2');
+  if(choice === '1'){ speak(word.jp); statusBox.textContent = `Played ${word.jp}`; }
+  else if(choice === '2'){ practiceMiniQuiz(word); }
+}
+function openWordCardById(id){
+  const w = WORDS.find(x=>x.id===id);
+  if(w) openWordCard(w);
+}
+
+/* TTS play */
+function speak(text){
+  if(!window.speechSynthesis) return alert("TTS not supported in this browser.");
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ja-JP';
+  // try to pick a Japanese voice
+  const voices = speechSynthesis.getVoices();
+  const v = voices.find(v=>/ja|japanese/i.test(v.lang || v.name));
+  if(v) u.voice = v;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+/* play specific word by id */
+function playWord(id){
+  const w = WORDS.find(x=>x.id===id);
+  if(w) speak(w.jp);
+}
+
+/* Practice mini quiz for a single word */
+function practiceMiniQuiz(word){
+  // two choices: correct reading vs random
+  const other = WORDS.filter(x=>x.id!==word.id)[Math.floor(Math.random()*(WORDS.length-1))];
+  const opts = [ word.reading, other.reading ].sort(()=>Math.random()-0.5);
+  const ans = prompt(`What is the reading for: ${word.jp}\n1) ${opts[0]}\n2) ${opts[1]}\n\nType 1 or 2`);
+  if(ans === null) return;
+  const selected = opts[ans-1];
+  if(selected === word.reading){
+    statusBox.textContent = `Correct! ${word.jp} = ${word.reading}`;
+    registerResult(word.id, true);
+    speak(word.jp);
+  } else {
+    statusBox.textContent = `Not quite — correct: ${word.reading}`;
+    registerResult(word.id, false);
+  }
+  renderVocab();
+}
+
+/* Simple Leitner-like scheduler:
+   - Each word has box (1..5) and correctStreak
+   - On correct: increase streak and maybe move up a box
+   - On wrong: reset streak and move down to box1
+   - build review queue by selecting words: box1 items appear most often
+*/
+function registerResult(id, correct){
+  if(!state.words[id]) state.words[id] = { box:1, correctStreak:0, lastSeen:0 };
+  const s = state.words[id];
+  s.lastSeen = Date.now();
+  if(correct){
+    s.correctStreak = (s.correctStreak||0)+1;
+    if(s.correctStreak >= 3 && s.box < 5) { s.box++; s.correctStreak = 0; }
+  } else {
+    s.correctStreak = 0;
+    s.box = 1;
+  }
+  saveState();
+}
+
+/* Build review queue: sample words weighted by box (lower box higher weight) */
+function buildReviewQueue(n=10){
+  // weight: box1 -> weight 5, box2 -> 4, ..., box5 -> 1
+  const pool = [];
+  WORDS.forEach(w=>{
+    const box = state.words[w.id]?.box || 1;
+    const weight = Math.max(1, 6 - box);
+    for(let i=0;i<weight;i++) pool.push(w);
+  });
+  const q = [];
+  for(let i=0;i<n;i++){
+    if(pool.length===0) break;
+    const r = pool[Math.floor(Math.random()*pool.length)];
+    q.push(r);
+  }
+  state.reviewQueue = q;
+  state.currentQuiz = null;
+  saveState();
+}
+
+/* Start review: build queue and present first quiz prompt */
+reviewBtn.addEventListener('click', ()=>{
+  buildReviewQueue(8);
+  statusBox.textContent = 'Review started — answer quizzes on the right.';
+  presentNextQuiz();
+});
+
+/* Present quiz from queue */
+function presentNextQuiz(){
+  quizOpts.innerHTML = '';
+  const q = state.reviewQueue.shift();
+  if(!q){
+    quizPrompt.textContent = 'Review complete. Great job!';
+    state.currentQuiz = null;
+    saveState();
+    renderVocab();
+    return;
+  }
+  // decide type: 70% translation->jp choice, 30% listening->choose english
+  const t = Math.random() < 0.7 ? 'choose-jp' : 'listen';
+  state.currentQuiz = { itemId: q.id, type: t };
+  saveState();
+  if(t === 'choose-jp'){
+    quizPrompt.textContent = `How do you say "${q.en}" in Japanese?`;
+    // pick 3 distractors + correct
+    const choices = [q.jp];
+    const distract = WORDS.filter(x=>x.id!==q.id).sort(()=>Math.random()-0.5).slice(0,3).map(x=>x.jp);
+    const optsArr = choices.concat(distract).sort(()=>Math.random()-0.5);
+    optsArr.forEach(o=>{
+      const b = document.createElement('div');
+      b.className = 'opt';
+      b.textContent = o;
+      b.onclick = ()=> handleQuizAnswer(q.id, o === q.jp, b);
+      quizOpts.appendChild(b);
+    });
+  } else {
+    // listening: play audio and choose english translation
+    quizPrompt.textContent = `Listen and pick the correct meaning.`;
+    speak(q.jp);
+    const choices = [q.en];
+    const distract = WORDS.filter(x=>x.id!==q.id).sort(()=>Math.random()-0.5).slice(0,3).map(x=>x.en);
+    const optsArr = choices.concat(distract).sort(()=>Math.random()-0.5);
+    optsArr.forEach(o=>{
+      const b = document.createElement('div');
+      b.className = 'opt';
+      b.textContent = o;
+      b.onclick = ()=> handleQuizAnswer(q.id, o === q.en, b);
+      quizOpts.appendChild(b);
+    });
+  }
+}
+
+/* Quiz answer handler */
+function handleQuizAnswer(itemId, correct, el){
+  // visually mark
+  if(correct){ el.classList.add('correct'); statusBox.textContent = 'Correct!'; }
+  else { el.classList.add('wrong'); statusBox.textContent = 'Incorrect'; }
+  registerResult(itemId, correct);
+  // disable options
+  Array.from(quizOpts.children).forEach(c=> c.onclick = null);
+  // show next button after short delay
+  setTimeout(()=>{ presentNextQuiz(); renderVocab(); }, 600);
+}
+
+/* Pronunciation check (optional) */
+let recognizer = null;
+function initSpeechRec(){
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SpeechRecognition) return;
+  recognizer = new SpeechRecognition();
+  recognizer.lang = 'ja-JP';
+  recognizer.interimResults = false;
+  recognizer.maxAlternatives = 3;
+  micBtn.style.display = 'inline-block';
+  micBtn.onclick = ()=> {
+    if(!state.currentQuiz) return alert('Start a review and choose a quiz first.');
+    micBtn.textContent = 'Listening...';
+    recognizer.start();
+  };
+  recognizer.onresult = (ev)=>{
+    micBtn.textContent = 'Pronunciation check';
+    const res = ev.results[0][0].transcript;
+    if(!state.currentQuiz) return alert('No active quiz item.');
+    const item = WORDS.find(w=>w.id === state.currentQuiz.itemId);
+    if(!item) return;
+    statusBox.textContent = `You said: "${res}". Expected: "${item.jp}"`;
+    // naive comparison
+    if(res.replace(/\s/g,'').includes(item.jp.replace(/\s/g,''))) {
+      statusBox.textContent += ' — good match!';
+      registerResult(item.id, true);
+    } else {
+      statusBox.textContent += ' — try again.';
+      registerResult(item.id, false);
+    }
+    renderVocab();
+  };
+  recognizer.onerror = (e)=> {
+    micBtn.textContent = 'Pronunciation check';
+    alert('Speech recognition error: ' + e.error);
+  };
+}
+
+/* sample conversation demonstration */
+speakChoice.onclick = ()=>{
+  // small scripted two-line conversation
+  const convo = [
+    {who:'NPC', text:'こんにちは。お元気ですか？'},
+    {who:'You', text:'はい、元気です。ありがとうございます。'}
+  ];
+  let i = 0;
+  function step(){
+    if(i >= convo.length) return;
+    const line = convo[i];
+    statusBox.textContent = `${line.who}: ${line.text}`;
+    speak(line.text);
+    i++;
+    setTimeout(step, 1400);
+  }
+  step();
+};
+
+/* init */
+loadState();
+renderScene();
+renderVocab();
+initSpeechRec();
+presentNextQuiz(); // start with any queued quiz if present
+
+/* buttons */
+nextQuiz.addEventListener('click', ()=> presentNextQuiz());
+resetBtn.addEventListener('click', ()=> {
+  if(confirm('Reset all progress?')) resetState();
+});
+document.getElementById('speakChoice').addEventListener('click', ()=> {
+  // duplicate: handled above. keep for safety.
+});
+</script>
+</body>
+</html>
